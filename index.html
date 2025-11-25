@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Círculo de Vida 3D</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuración Tailwind para Dark Mode -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: {
+                            850: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js (2D) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Three.js (3D Real) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Poppins', sans-serif; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .btn-transition { transition: all 0.2s ease; }
+        .btn-transition:active { transform: scale(0.95); }
+
+        /* Scrollbar personalizada */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+        .dark .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; }
+
+        /* Modal Overlay */
+        .modal-overlay { background-color: rgba(0, 0, 0, 0.7); backdrop-filter: blur(4px); }
+        
+        /* Contenedor 3D */
+        #three-container { outline: none; cursor: grab; }
+        #three-container:active { cursor: grabbing; }
+
+        /* Efecto Mouse Glow Background */
+        #mouse-glow {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0; /* Detrás del contenido pero sobre el fondo base */
+            background: radial-gradient(600px at var(--x, 50%) var(--y, 50%), rgba(236, 72, 153, 0.15), transparent 80%);
+            transition: background 0.2s ease;
+        }
+        /* En modo claro un poco más sutil y azulado */
+        html:not(.dark) #mouse-glow {
+            background: radial-gradient(600px at var(--x, 50%) var(--y, 50%), rgba(79, 70, 229, 0.1), transparent 80%);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-300 relative">
+
+    <!-- Mouse Glow Element -->
+    <div id="mouse-glow"></div>
+
+    <!-- Header -->
+    <header class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm sticky top-0 z-50 transition-colors duration-300">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="location.reload()">
+                <div class="w-9 h-9 bg-gradient-to-tr from-pink-500 to-indigo-600 rounded-xl flex items-center justify-center text-white font-bold shadow-lg transform rotate-3">3D</div>
+                <h1 id="header-title" class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-pink-600 to-indigo-600 dark:from-pink-400 dark:to-indigo-400">Círculo de Vida</h1>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <!-- Lang Toggle -->
+                <button onclick="toggleLanguage()" class="flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors border border-slate-200 dark:border-slate-700">
+                    <span id="lang-btn-text">ES</span>
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                </button>
+
+                <!-- Dark Mode Toggle -->
+                <button onclick="toggleDarkMode()" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-yellow-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors focus:outline-none" title="Cambiar Tema">
+                    <svg id="icon-sun" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    <svg id="icon-moon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 24a9 9 0 01-9-9 9 9 0 019-9 9 9 0 010 18z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path></svg>
+                </button>
+
+                <nav class="hidden md:flex gap-6 text-sm font-medium text-slate-500 dark:text-slate-400">
+                    <span id="nav-eval" onclick="location.reload()" class="hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer font-semibold">Evaluación</span>
+                    <span id="nav-results" onclick="showResultsList()" class="hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors">Resultados</span>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto px-4 py-8 max-w-5xl relative z-10">
+        
+        <!-- Welcome Screen -->
+        <div id="welcome-screen" class="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-8 fade-in">
+            <div class="relative group cursor-default">
+                <div class="absolute -inset-2 bg-gradient-to-r from-pink-600 to-indigo-600 rounded-full blur-xl opacity-20 group-hover:opacity-40 transition duration-1000 animate-pulse"></div>
+                <h2 id="welcome-title" class="relative text-5xl md:text-7xl font-bold text-slate-900 dark:text-white leading-tight tracking-tight">
+                    El Círculo de <br>
+                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-indigo-500">tu Vida</span>
+                </h2>
+            </div>
+            <p id="welcome-desc" class="text-lg text-slate-600 dark:text-slate-300 max-w-2xl mt-4 leading-relaxed">
+                Descubre la geometría de tu vida.
+                Visualiza tu equilibrio como una joya flotante en un entorno cibernético.
+            </p>
+            
+            <!-- Name Input Section -->
+            <div class="flex flex-col items-center gap-4 mt-8 w-full max-w-xs">
+                <label id="name-label" for="username" class="text-sm font-semibold text-slate-500 dark:text-slate-400">¿Cómo te llamas?</label>
+                <input type="text" id="username" placeholder="Ej: Daniel" 
+                    class="w-full px-6 py-3 text-center text-lg rounded-full bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 focus:border-indigo-500 dark:focus:border-indigo-500 focus:outline-none transition-all shadow-sm text-slate-800 dark:text-white font-bold">
+                <div id="name-error" class="text-red-500 text-xs hidden font-bold">¡Por favor escribe tu nombre!</div>
+                
+                <button id="welcome-btn" onclick="startAssessment()" class="w-full px-10 py-4 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-lg font-semibold rounded-full shadow-xl shadow-indigo-500/20 transition-all transform hover:scale-105 hover:shadow-2xl mt-2">
+                    Iniciar Viaje 🚀
+                </button>
+            </div>
+        </div>
+
+        <!-- Results List Screen (NEW) -->
+        <div id="results-list-screen" class="hidden fade-in max-w-4xl mx-auto mt-8">
+            <h2 id="results-title" class="text-3xl font-bold text-slate-800 dark:text-white mb-8 text-center">Tus Viajes Guardados</h2>
+            
+            <div id="results-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Injected boxes go here -->
+            </div>
+            
+            <div id="no-results-msg" class="hidden text-center py-12">
+                <p class="text-slate-500 dark:text-slate-400 text-lg">Aún no hay viajes guardados.</p>
+                <button onclick="location.reload()" class="mt-4 text-indigo-600 dark:text-indigo-400 font-bold hover:underline">¡Crea el primero!</button>
+            </div>
+
+            <div class="text-center mt-12">
+                <button onclick="location.reload()" class="px-6 py-2 rounded-full border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    ← Volver al Inicio
+                </button>
+            </div>
+        </div>
+
+        <!-- Assessment Screen -->
+        <div id="assessment-screen" class="hidden fade-in max-w-3xl mx-auto mt-8">
+            <!-- Progress -->
+            <div class="flex items-center justify-between mb-2 text-sm font-medium text-slate-500 dark:text-slate-400">
+                <span id="category-name-progress" class="text-indigo-600 dark:text-indigo-400 font-bold">Inicio</span>
+                <span id="question-counter">0%</span>
+            </div>
+            <div class="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 mb-8 overflow-hidden">
+                <div id="progress-bar" class="bg-gradient-to-r from-pink-500 to-indigo-600 h-2 rounded-full transition-all duration-500 ease-out shadow-[0_0_10px_rgba(79,70,229,0.5)]" style="width: 0%"></div>
+            </div>
+
+            <!-- Question Card -->
+            <div class="bg-white/90 dark:bg-slate-850/90 backdrop-blur-sm rounded-3xl shadow-2xl p-8 md:p-12 border border-slate-100 dark:border-slate-800 relative overflow-hidden min-h-[480px] flex flex-col justify-between transition-colors duration-300">
+                <!-- Background Icon Decoration -->
+                <div class="absolute -top-10 -right-10 opacity-5 dark:opacity-10 rotate-12 transition-transform duration-700 transform pointer-events-none" id="bg-icon-wrapper">
+                    <span id="bg-icon" class="text-[12rem] text-slate-900 dark:text-white">✨</span>
+                </div>
+                
+                <div class="relative z-10">
+                    <span id="category-badge" class="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold tracking-wide uppercase bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 mb-6 border border-indigo-100 dark:border-indigo-800/50">
+                        <span id="category-icon-small" class="mr-2 text-lg">💼</span> <span id="category-text">Categoría</span>
+                    </span>
+
+                    <h3 id="question-text" class="text-2xl md:text-4xl font-bold text-slate-800 dark:text-slate-100 mb-8 leading-snug">
+                        Cargando pregunta...
+                    </h3>
+                </div>
+
+                <!-- Dynamic Options -->
+                <div id="options-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10">
+                    <!-- Buttons injected via JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Screen -->
+        <div id="dashboard-screen" class="hidden fade-in space-y-10">
+            
+            <div class="text-center">
+                <div class="inline-block mb-2 px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider">
+                    Resultados de <span id="result-username">Usuario</span>
+                </div>
+                <h2 id="dash-title" class="text-3xl font-bold text-slate-800 dark:text-white">Tu Núcleo Vital</h2>
+                <p id="dash-desc" class="text-slate-500 dark:text-slate-400 mt-2">Explora tu cristal de datos. La esfera externa representa el 100%.</p>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-wrap justify-center gap-4 bg-slate-100 dark:bg-slate-800 p-2 rounded-2xl w-fit mx-auto transition-colors duration-300">
+                <button onclick="switchView('2d')" id="btn-2d" class="px-6 py-2 rounded-xl text-sm font-bold transition-all shadow-sm bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 ring-1 ring-black/5 dark:ring-white/10">
+                    Gráfico Radar (2D)
+                </button>
+                <button onclick="switchView('3d')" id="btn-3d" class="px-6 py-2 rounded-xl text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-all flex items-center gap-2">
+                    <span>💎</span> <span id="btn-3d-text">Cristal 3D</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+                
+                <!-- STAGE AREA (2D & 3D) -->
+                <div class="lg:col-span-2 min-h-[500px] bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 relative overflow-hidden transition-colors duration-300">
+                    
+                    <!-- 2D View Container -->
+                    <div id="view-2d" class="absolute inset-0 flex flex-col items-center justify-center p-6 transition-opacity duration-500">
+                        <div class="w-full max-w-lg aspect-square relative">
+                            <canvas id="lifeWheelChart2D"></canvas>
+                        </div>
+                        <p id="hint-2d" class="text-xs text-slate-400 mt-4 animate-pulse">👆 Haz clic en los puntos para ver detalles</p>
+                    </div>
+
+                    <!-- 3D View Container -->
+                    <div id="view-3d" class="absolute inset-0 opacity-0 pointer-events-none transition-opacity duration-500 flex flex-col">
+                        <!-- Removed gradient background for cleaner look, handled in JS -->
+                        <div id="three-container" class="w-full h-full bg-transparent"></div>
+                        <div class="absolute bottom-4 left-0 right-0 text-center pointer-events-none">
+                            <p id="hint-3d" class="text-xs text-slate-400 dark:text-slate-500 bg-white/80 dark:bg-black/50 inline-block px-3 py-1 rounded-full backdrop-blur-sm shadow-sm">
+                                🖱️ Click/Arrastrar para rotar el cristal | Click en vértices para detalles
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SIDEBAR STATS -->
+                <div class="space-y-6">
+                    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm p-6 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 transition-colors duration-300">
+                        <h3 id="stats-title" class="font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-2 text-lg">
+                            <span>🏆</span> Resumen Vital
+                        </h3>
+                        <div id="scores-list" class="space-y-4 max-h-[450px] overflow-y-auto pr-2 custom-scrollbar">
+                            <!-- Scores injected -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+             <div class="flex justify-center gap-4 mt-12 pb-12">
+                 <button onclick="showResultsList()" class="text-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 underline text-sm transition-colors font-bold">Ver historial</button>
+                 <span class="text-slate-300">|</span>
+                 <button id="restart-btn" onclick="handleRestart()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 underline text-sm transition-colors">Comenzar nueva evaluación</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- DETAIL MODAL -->
+    <div id="detail-modal" class="fixed inset-0 z-[100] hidden">
+        <!-- Backdrop -->
+        <div class="absolute inset-0 modal-overlay transition-opacity opacity-0" id="modal-backdrop" onclick="closeModal()"></div>
+        
+        <!-- Content -->
+        <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
+            <div id="modal-content" class="bg-white dark:bg-slate-850 w-full max-w-md rounded-3xl shadow-2xl transform scale-95 opacity-0 transition-all duration-300 pointer-events-auto overflow-hidden border border-white/10">
+                <!-- Header with dynamic color -->
+                <div id="modal-header" class="h-28 bg-indigo-600 relative flex items-center justify-center transition-colors duration-300">
+                    <div class="absolute -bottom-8 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-lg border border-slate-100 dark:border-slate-700">
+                        <span id="modal-icon" class="text-5xl">❤️</span>
+                    </div>
+                    <button onclick="closeModal()" class="absolute top-4 right-4 text-white/80 hover:text-white bg-black/20 hover:bg-black/30 rounded-full w-8 h-8 flex items-center justify-center transition-colors backdrop-blur-sm">✕</button>
+                </div>
+
+                <div class="pt-12 pb-8 px-8 text-center">
+                    <h3 id="modal-title" class="text-2xl font-bold text-slate-800 dark:text-white mb-2">Amor</h3>
+                    <div class="flex justify-center mb-6">
+                        <span id="modal-score" class="px-4 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 rounded-full text-sm font-bold border border-slate-200 dark:border-slate-600">8.5 / 10</span>
+                    </div>
+                    
+                    <p id="modal-description" class="text-slate-600 dark:text-slate-300 text-sm leading-relaxed mb-8">
+                        Descripción...
+                    </p>
+
+                    <div id="modal-advice-container" class="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800 rounded-xl p-5 text-left">
+                        <h5 class="text-xs font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-wider mb-2 flex items-center gap-1">
+                            <span>💡</span> <span id="modal-advice-label">Consejo Sugerido</span>
+                        </h5>
+                        <p id="modal-advice-text" class="text-sm text-indigo-900 dark:text-indigo-200 font-medium">Texto...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- EFECTO MOUSE ---
+        document.addEventListener('mousemove', (e) => {
+            const glow = document.getElementById('mouse-glow');
+            if(glow) {
+                glow.style.setProperty('--x', e.clientX + 'px');
+                glow.style.setProperty('--y', e.clientY + 'px');
+            }
+        });
+
+        // --- SISTEMA DE INTERNACIONALIZACIÓN (I18N) ---
+        let currentLang = 'es';
+
+        const i18n = {
+            es: {
+                headerTitle: "Círculo de Vida",
+                navEval: "Evaluación",
+                navResults: "Resultados",
+                welcomeTitle: "El Círculo de <br> <span class='text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-indigo-500'>tu Vida</span>",
+                welcomeDesc: "Descubre la geometría de tu vida. Visualiza tu equilibrio como una joya flotante.",
+                welcomeBtn: "Iniciar Viaje 🚀",
+                nameLabel: "¿Cómo te llamas?",
+                nameError: "¡Por favor escribe tu nombre!",
+                dashTitle: "Tu Núcleo Vital",
+                dashDesc: "Explora tu cristal de datos. La esfera externa representa el 100%.",
+                btn3dText: "Cristal 3D",
+                statsTitle: "Resumen Vital",
+                hint2d: "👆 Haz clic en los puntos para ver detalles",
+                hint3d: "🖱️ Click/Arrastrar para rotar el cristal | Click en vértices para detalles",
+                restartBtn: "Comenzar nueva evaluación",
+                adviceLabel: "Consejo Sugerido",
+                resultsTitle: "Tus Viajes Guardados",
+                
+                getAdvice: (score, name) => {
+                    if(score >= 8) return { 
+                        desc: `¡Brutal! En ${name} estás volando. Tienes bases muy sólidas y se nota que le has metido ganas.`,
+                        advice: "No bajes la guardia. Sigue con tus rutinas y usa esta energía positiva para motivarte en lo que te falta."
+                    };
+                    if(score >= 5) return {
+                        desc: `En ${name} vas ahí, suave. No estás mal, pero sabes que puedes dar más.`,
+                        advice: "Piensa en una sola cosa pequeña, algo 'melo', que puedas hacer esta semana para subir el nivel."
+                    };
+                    return {
+                        desc: `Pilas con ${name}. Aquí es donde sientes que la cosa no fluye como quisieras.`,
+                        advice: "Tranquilo, todo tiene solución. Empieza por lo básico. ¿Qué es lo mínimo que puedes hacer hoy para sentirte un poco mejor?"
+                    };
+                },
+
+                categories: [
+                    { id: 'carrera', name: 'Carrera', icon: '💼', color: '#3b82f6', hex: 0x3b82f6, questions: [
+                        { text: "¿Mi trabajo se alinea con mis pasiones?", options: getYesNoOpts('es') },
+                        { text: "¿Satisfacción con crecimiento profesional?", options: getScaleOpts('es') },
+                        { text: "¿Disfruto lo que hago para vivir?", options: getYesNoOpts('es') },
+                        { text: "¿Siento realización en mi carrera?", options: getScaleOpts('es') }
+                    ]},
+                    { id: 'finanzas', name: 'Finanzas', icon: '💰', color: '#10b981', hex: 0x10b981, questions: [
+                        { text: "¿Me siento seguro/a financieramente?", options: getYesNoOpts('es') },
+                        { text: "¿Tengo un plan financiero claro?", options: getYesNoOpts('es') },
+                        { text: "¿Camino a la independencia financiera?", options: getScaleOpts('es') },
+                        { text: "¿Propósito claro para ganar dinero?", options: getScaleOpts('es') }
+                    ]},
+                    { id: 'salud', name: 'Salud', icon: '❤️', color: '#ef4444', hex: 0xef4444, questions: [
+                        { text: "¿Nivel de energía diario?", options: getScaleOpts('es') },
+                        { text: "¿Satisfacción con hábitos físicos?", options: getYesNoOpts('es') },
+                        { text: "¿Tiempo para relajación?", options: getYesNoOpts('es') },
+                        { text: "¿Acción para mejorar salud?", options: getScaleOpts('es') }
+                    ]},
+                    { id: 'familia', name: 'Familia', icon: '👨‍👩‍👧', color: '#f59e0b', hex: 0xf59e0b, questions: [
+                        { text: "¿Cultivas relaciones importantes?", options: getYesNoOpts('es') },
+                        { text: "¿Te sientes comprendido/a?", options: getYesNoOpts('es') },
+                        { text: "¿Calidad de amistades?", options: getYesNoOpts('es') },
+                        { text: "¿Tiempo de calidad con familia?", options: getScaleOpts('es') }
+                    ]},
+                    { id: 'amor', name: 'Amor', icon: '💍', color: '#ec4899', hex: 0xec4899, questions: [
+                        { text: "¿Relación aporta positivamente?", options: getYesNoOpts('es') },
+                        { text: "¿Te sientes amado/a?", options: getScaleOpts('es') },
+                        { text: "¿Inviertes tiempo en el amor?", options: getYesNoOpts('es') }
+                    ]},
+                    { id: 'desarrollo', name: 'Desarrollo', icon: '🌱', color: '#8b5cf6', hex: 0x8b5cf6, questions: [
+                        { text: "¿Creciendo como persona?", options: getYesNoOpts('es') },
+                        { text: "¿Buscas nuevas experiencias?", options: getScaleOpts('es') },
+                        { text: "¿Metas de aprendizaje claras?", options: getScaleOpts('es') }
+                    ]},
+                    { id: 'ocio', name: 'Ocio', icon: '🎉', color: '#06b6d4', hex: 0x06b6d4, questions: [
+                        { text: "¿Disfrutas y te diviertes?", options: getYesNoOpts('es') },
+                        { text: "¿Tiempo para hobbies?", options: getScaleOpts('es') },
+                        { text: "¿Retomaste pasiones pasadas?", options: getScaleOpts('es') }
+                    ]},
+                    { id: 'entorno', name: 'Entorno', icon: '🏡', color: '#6366f1', hex: 0x6366f1, questions: [
+                        { text: "¿Contento con entorno vital?", options: getYesNoOpts('es') },
+                        { text: "¿Entorno refleja quién eres?", options: getYesNoOpts('es') },
+                        { text: "¿Contribución al mundo?", options: getScaleOpts('es') },
+                        { text: "¿Claridad sobre tu legado?", options: getScaleOpts('es') }
+                    ]}
+                ]
+            },
+            en: {
+                headerTitle: "Circle of Life",
+                navEval: "Assessment",
+                navResults: "Results",
+                welcomeTitle: "The Circle of <br> <span class='text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-indigo-500'>Your Life</span>",
+                welcomeDesc: "Discover the geometry of your life. Visualize your balance as a floating jewel.",
+                welcomeBtn: "Start Journey 🚀",
+                nameLabel: "What is your name?",
+                nameError: "Please enter your name!",
+                dashTitle: "Your Vital Core",
+                dashDesc: "Explore your data crystal. The outer sphere represents 100%.",
+                btn3dText: "3D Crystal",
+                statsTitle: "Vital Summary",
+                hint2d: "👆 Click points to see details",
+                hint3d: "🖱️ Click/Drag to rotate crystal | Click vertices for details",
+                restartBtn: "Start New Assessment",
+                adviceLabel: "Suggested Advice",
+                resultsTitle: "Your Saved Journeys",
+
+                getAdvice: (score, name) => {
+                    if(score >= 8) return { 
+                        desc: `Awesome! In ${name}, you are flying high.`,
+                        advice: "Don't let your guard down. Keep your routines going."
+                    };
+                    if(score >= 5) return {
+                        desc: `In ${name}, you're doing okay.`,
+                        advice: "Think of one small thing you can do this week to level up."
+                    };
+                    return {
+                        desc: `Watch out for ${name}.`,
+                        advice: "Relax, start with the basics. What's the minimum you can do today?"
+                    };
+                },
+
+                categories: [
+                    { id: 'carrera', name: 'Career', icon: '💼', color: '#3b82f6', hex: 0x3b82f6, questions: [
+                        { text: "Does my work align with my passions?", options: getYesNoOpts('en') },
+                        { text: "Satisfaction with professional growth?", options: getScaleOpts('en') },
+                        { text: "Do I enjoy what I do for a living?", options: getYesNoOpts('en') },
+                        { text: "Do I feel fulfillment in my career?", options: getScaleOpts('en') }
+                    ]},
+                    { id: 'finanzas', name: 'Finances', icon: '💰', color: '#10b981', hex: 0x10b981, questions: [
+                        { text: "Do I feel financially secure?", options: getYesNoOpts('en') },
+                        { text: "Do I have a clear financial plan?", options: getYesNoOpts('en') },
+                        { text: "On the path to financial independence?", options: getScaleOpts('en') },
+                        { text: "Clear purpose for earning money?", options: getScaleOpts('en') }
+                    ]},
+                    { id: 'salud', name: 'Health', icon: '❤️', color: '#ef4444', hex: 0xef4444, questions: [
+                        { text: "Daily energy level?", options: getScaleOpts('en') },
+                        { text: "Satisfaction with physical habits?", options: getYesNoOpts('en') },
+                        { text: "Time for relaxation?", options: getYesNoOpts('en') },
+                        { text: "Action to improve health?", options: getScaleOpts('en') }
+                    ]},
+                    { id: 'familia', name: 'Family', icon: '👨‍👩‍👧', color: '#f59e0b', hex: 0xf59e0b, questions: [
+                        { text: "Do you cultivate important relationships?", options: getYesNoOpts('en') },
+                        { text: "Do you feel understood?", options: getYesNoOpts('en') },
+                        { text: "Quality of friendships?", options: getYesNoOpts('en') },
+                        { text: "Quality time with family?", options: getScaleOpts('en') }
+                    ]},
+                    { id: 'amor', name: 'Love', icon: '💍', color: '#ec4899', hex: 0xec4899, questions: [
+                        { text: "Does the relationship add value?", options: getYesNoOpts('en') },
+                        { text: "Do you feel loved?", options: getScaleOpts('en') },
+                        { text: "Do you invest time in love?", options: getYesNoOpts('en') }
+                    ]},
+                    { id: 'desarrollo', name: 'Growth', icon: '🌱', color: '#8b5cf6', hex: 0x8b5cf6, questions: [
+                        { text: "Growing as a person?", options: getYesNoOpts('en') },
+                        { text: "Seeking new experiences?", options: getScaleOpts('en') },
+                        { text: "Clear learning goals?", options: getScaleOpts('en') }
+                    ]},
+                    { id: 'ocio', name: 'Leisure', icon: '🎉', color: '#06b6d4', hex: 0x06b6d4, questions: [
+                        { text: "Do you enjoy and have fun?", options: getYesNoOpts('en') },
+                        { text: "Time for hobbies?", options: getScaleOpts('en') },
+                        { text: "Resumed past passions?", options: getScaleOpts('en') }
+                    ]},
+                    { id: 'entorno', name: 'Environment', icon: '🏡', color: '#6366f1', hex: 0x6366f1, questions: [
+                        { text: "Happy with living environment?", options: getYesNoOpts('en') },
+                        { text: "Does environment reflect who you are?", options: getYesNoOpts('en') },
+                        { text: "Contribution to the world?", options: getScaleOpts('en') },
+                        { text: "Clarity about your legacy?", options: getScaleOpts('en') }
+                    ]}
+                ]
+            }
+        };
+
+        function getYesNoOpts(lang) {
+            const txt = lang === 'es' ? 
+                ["Sí / Totalmente", "A veces", "No"] : 
+                ["Yes / Totally", "Sometimes", "No"];
+            return [
+                { text: txt[0], value: 10, icon: "👍", color: "green" },
+                { text: txt[1], value: 5, icon: "🤔", color: "yellow" },
+                { text: txt[2], value: 0, icon: "👎", color: "red" }
+            ];
+        }
+        function getScaleOpts(lang) {
+            const txt = lang === 'es' ? 
+                ["Alto / Muy Bien", "Medio / Regular", "Bajo / Mal"] : 
+                ["High / Very Good", "Medium / Average", "Low / Bad"];
+             return [
+                { text: txt[0], value: 10, icon: "🌟", color: "green" },
+                { text: txt[1], value: 5, icon: "😐", color: "yellow" },
+                { text: txt[2], value: 0, icon: "📉", color: "red" }
+            ];
+        }
+
+        // --- ESTADO GLOBAL ---
+        let currentUserName = "";
+        let currentFlatIndex = 0;
+        let flatQuestions = [];
+        let scores = {}; 
+        let myChart2D = null;
+        let finalScoresArray = []; 
+        let categories = []; 
+
+        // --- INICIALIZACIÓN ---
+        function initScores() {
+            scores = {};
+            i18n.es.categories.forEach(c => {
+                scores[c.id] = 0;
+            });
+        }
+        initScores();
+        setLanguage('es');
+
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.classList.add('dark');
+        }
+
+        // --- MULTI-USUARIO LOGIC ---
+        function startAssessment() {
+            const nameInput = document.getElementById('username');
+            const errorMsg = document.getElementById('name-error');
+            
+            if (!nameInput.value.trim()) {
+                errorMsg.classList.remove('hidden');
+                nameInput.classList.add('border-red-500');
+                return;
+            }
+
+            // Reset
+            initScores();
+            currentUserName = nameInput.value.trim();
+            errorMsg.classList.add('hidden');
+            nameInput.classList.remove('border-red-500');
+
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('assessment-screen').classList.remove('hidden');
+            
+            // Reset counters
+            currentFlatIndex = 0;
+            loadQuestion();
+        }
+
+        function saveResults() {
+            // Guardamos la sesión completa en un array en localStorage
+            const newSession = {
+                id: Date.now(),
+                name: currentUserName,
+                date: new Date().toLocaleDateString(),
+                scores: scores
+            };
+
+            let sessions = JSON.parse(localStorage.getItem('lifeCircleSessions') || '[]');
+            sessions.push(newSession);
+            localStorage.setItem('lifeCircleSessions', JSON.stringify(sessions));
+            console.log("Sesión guardada:", newSession);
+        }
+
+        function showResultsList() {
+            const sessions = JSON.parse(localStorage.getItem('lifeCircleSessions') || '[]');
+            const grid = document.getElementById('results-grid');
+            const noResults = document.getElementById('no-results-msg');
+            
+            grid.innerHTML = '';
+            
+            if (sessions.length === 0) {
+                noResults.classList.remove('hidden');
+            } else {
+                noResults.classList.add('hidden');
+                // Crear cajitas, de más reciente a más antigua
+                sessions.reverse().forEach(session => {
+                    const box = document.createElement('div');
+                    box.className = "bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg hover:shadow-2xl hover:-translate-y-1 transition-all cursor-pointer border border-slate-100 dark:border-slate-700 group";
+                    box.onclick = () => loadSession(session);
+                    
+                    box.innerHTML = `
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-pink-500 to-indigo-600 flex items-center justify-center text-white font-bold text-lg shadow-md">
+                                ${session.name.charAt(0).toUpperCase()}
+                            </div>
+                            <span class="text-xs text-slate-400 font-semibold bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded-md">${session.date}</span>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-800 dark:text-white mb-1 group-hover:text-indigo-500 transition-colors">${session.name}</h3>
+                        <p class="text-sm text-slate-500 dark:text-slate-400">Haga clic para ver el cristal</p>
+                    `;
+                    grid.appendChild(box);
+                });
+            }
+
+            // UI Switching
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('assessment-screen').classList.add('hidden');
+            document.getElementById('dashboard-screen').classList.add('hidden');
+            document.getElementById('results-list-screen').classList.remove('hidden');
+        }
+
+        function loadSession(session) {
+            scores = session.scores;
+            currentUserName = session.name;
+            
+            document.getElementById('results-list-screen').classList.add('hidden');
+            document.getElementById('dashboard-screen').classList.remove('hidden');
+            
+            // Update dashboard username label
+            document.getElementById('result-username').innerText = currentUserName;
+
+            // Calculate & Render
+            finalScoresArray = categories.map(cat => {
+                const total = scores[cat.id] || 0;
+                const count = cat.questions.length;
+                return parseFloat((total / count).toFixed(1));
+            });
+
+            if(myChart2D) myChart2D.destroy();
+            initChart2D(finalScoresArray);
+            renderStats(finalScoresArray);
+            initThreeJS(finalScoresArray); 
+        }
+
+        function handleRestart() {
+            location.reload();
+        }
+
+        // --- LÓGICA DE CAMBIO DE IDIOMA ---
+        function toggleLanguage() {
+            const newLang = currentLang === 'es' ? 'en' : 'es';
+            setLanguage(newLang);
+        }
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            const t = i18n[lang];
+            
+            document.getElementById('header-title').innerText = t.headerTitle;
+            document.getElementById('nav-eval').innerText = t.navEval;
+            document.getElementById('nav-results').innerText = t.navResults;
+            document.getElementById('welcome-title').innerHTML = t.welcomeTitle;
+            document.getElementById('welcome-desc').innerText = t.welcomeDesc;
+            document.getElementById('welcome-btn').innerText = t.welcomeBtn;
+            document.getElementById('name-label').innerText = t.nameLabel;
+            document.getElementById('name-error').innerText = t.nameError;
+            document.getElementById('dash-title').innerText = t.dashTitle;
+            document.getElementById('dash-desc').innerText = t.dashDesc;
+            document.getElementById('btn-3d-text').innerText = t.btn3dText;
+            document.getElementById('stats-title').innerHTML = `<span>🏆</span> ${t.statsTitle}`;
+            document.getElementById('hint-2d').innerText = t.hint2d;
+            document.getElementById('hint-3d').innerText = t.hint3d;
+            document.getElementById('restart-btn').innerText = t.restartBtn;
+            document.getElementById('modal-advice-label').innerText = t.adviceLabel;
+            document.getElementById('results-title').innerText = t.resultsTitle;
+            
+            document.getElementById('lang-btn-text').innerText = lang.toUpperCase();
+
+            categories = t.categories;
+            rebuildFlatQuestions();
+
+            // Update live view if active
+            const assessmentVisible = !document.getElementById('assessment-screen').classList.contains('hidden');
+            if(assessmentVisible) loadQuestion();
+        }
+
+        function rebuildFlatQuestions() {
+            flatQuestions = [];
+            categories.forEach(c => {
+                c.questions.forEach(q => {
+                    flatQuestions.push({ ...q, categoryId: c.id, categoryName: c.name, categoryIcon: c.icon });
+                });
+            });
+        }
+
+        // --- LÓGICA DE DARK MODE ---
+        function toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+            if (myChart2D) {
+                updateChart2DTheme();
+            }
+            if (renderer && scene) {
+                const isDark = document.documentElement.classList.contains('dark');
+                scene.background = new THREE.Color(isDark ? 0x0f172a : 0xffffff);
+            }
+        }
+
+        function updateChart2DTheme() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#e2e8f0' : '#475569';
+            const gridColor = isDark ? '#334155' : '#e2e8f0';
+
+            myChart2D.options.scales.r.pointLabels.color = textColor;
+            myChart2D.options.scales.r.grid.color = gridColor;
+            myChart2D.options.scales.r.angleLines.color = gridColor;
+            myChart2D.update();
+        }
+
+        // --- LÓGICA DE EVALUACIÓN ---
+        function loadQuestion() {
+            const q = flatQuestions[currentFlatIndex];
+            if(!q) return;
+
+            const t = i18n[currentLang];
+            document.getElementById('category-name-progress').innerText = q.categoryName;
+            document.getElementById('category-text').innerText = q.categoryName;
+            document.getElementById('category-icon-small').innerText = q.categoryIcon;
+            document.getElementById('bg-icon').innerText = q.categoryIcon;
+            document.getElementById('question-text').innerText = q.text;
+
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+
+            q.options.forEach(opt => {
+                const btn = document.createElement('button');
+                let colorClasses = "";
+                if(opt.color === 'green') colorClasses = "border-slate-200 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400";
+                if(opt.color === 'yellow') colorClasses = "border-slate-200 dark:border-slate-700 hover:border-amber-400 dark:hover:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30 text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400";
+                if(opt.color === 'red') colorClasses = "border-slate-200 dark:border-slate-700 hover:border-rose-400 dark:hover:border-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-slate-700 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400";
+
+                btn.className = `btn-transition group flex flex-col items-center justify-center p-6 border-2 rounded-2xl bg-white dark:bg-slate-800 shadow-sm transition-all ${colorClasses}`;
+                btn.onclick = () => answer(opt.value);
+                btn.innerHTML = `
+                    <span class="text-3xl mb-2 transform group-hover:scale-110 transition-transform filter drop-shadow-sm">${opt.icon}</span>
+                    <span class="font-bold text-center">${opt.text}</span>
+                `;
+                container.appendChild(btn);
+            });
+
+            const pct = Math.round((currentFlatIndex / flatQuestions.length) * 100);
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+            document.getElementById('question-counter').innerText = `${pct}%`;
+        }
+
+        function answer(val) {
+            const q = flatQuestions[currentFlatIndex];
+            scores[q.categoryId] += val;
+            currentFlatIndex++;
+            if(currentFlatIndex < flatQuestions.length) {
+                loadQuestion();
+            } else {
+                finishAssessment();
+            }
+        }
+
+        function finishAssessment() {
+            document.getElementById('assessment-screen').classList.add('hidden');
+            document.getElementById('dashboard-screen').classList.remove('hidden');
+            
+            // Set dashboard title dynamically
+            document.getElementById('result-username').innerText = currentUserName;
+
+            saveResults(); // Guardar automáticamente
+
+            finalScoresArray = categories.map(cat => {
+                const total = scores[cat.id];
+                const count = cat.questions.length;
+                return parseFloat((total / count).toFixed(1));
+            });
+
+            initChart2D(finalScoresArray);
+            renderStats(finalScoresArray);
+            initThreeJS(finalScoresArray); 
+        }
+
+        // --- VISTA 2D (CHART.JS) ---
+        function initChart2D(dataValues) {
+            const ctx = document.getElementById('lifeWheelChart2D').getContext('2d');
+            const isDark = document.documentElement.classList.contains('dark');
+            
+            myChart2D = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: categories.map(c => c.name),
+                    datasets: [{
+                        label: currentLang === 'es' ? 'Puntaje' : 'Score',
+                        data: dataValues,
+                        backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                        borderColor: '#4f46e5',
+                        borderWidth: 2,
+                        pointBackgroundColor: categories.map(c => c.color),
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: categories.map(c => c.color),
+                        pointRadius: 5,
+                        pointHoverRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (evt, activeElements) => {
+                        if (activeElements.length > 0) {
+                            openModal(activeElements[0].index, dataValues[activeElements[0].index]);
+                        }
+                    },
+                    scales: {
+                        r: {
+                            min: 0, max: 10,
+                            ticks: { stepSize: 2, backdropColor: 'transparent', display: false },
+                            grid: { color: isDark ? '#334155' : '#e2e8f0' },
+                            angleLines: { color: isDark ? '#334155' : '#cbd5e1' },
+                            pointLabels: { 
+                                font: { size: 12, weight: 'bold', family: 'Poppins' }, 
+                                color: isDark ? '#e2e8f0' : '#475569' 
+                            }
+                        }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        // --- VISTA 3D CRYSTAL CYBERNETIC ---
+        let scene, camera, renderer, controls, raycaster, mouse;
+        let crystalMesh, cageMesh;
+        let labels = [];
+
+        function initThreeJS(dataValues) {
+            const container = document.getElementById('three-container');
+            container.innerHTML = '';
+
+            // 1. Escena
+            scene = new THREE.Scene();
+            const isDark = document.documentElement.classList.contains('dark');
+            scene.background = new THREE.Color(isDark ? 0x0f172a : 0xffffff);
+            
+            // 2. Cámara (Más lejos para ver el cristal completo)
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.set(0, 20, 35);
+            camera.lookAt(0, 0, 0);
+
+            // 3. Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // 4. Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = true; // Rotación automática suave
+            controls.autoRotateSpeed = 1.0;
+
+            // 5. Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            const pointLight = new THREE.PointLight(0xffffff, 0.8);
+            pointLight.position.set(10, 10, 10);
+            scene.add(pointLight);
+
+            const bottomLight = new THREE.PointLight(0x4f46e5, 0.5);
+            bottomLight.position.set(0, -10, 0);
+            scene.add(bottomLight);
+
+            // --- OBJETO 1: LA JAULA GEODÉSICA (Referencia) ---
+            const cageGeo = new THREE.IcosahedronGeometry(10, 1);
+            const cageMat = new THREE.MeshBasicMaterial({ 
+                color: isDark ? 0xffffff : 0x000000, 
+                wireframe: true, 
+                transparent: true, 
+                opacity: 0.1 
+            });
+            cageMesh = new THREE.Mesh(cageGeo, cageMat);
+            scene.add(cageMesh);
+
+            // --- OBJETO 2: EL CRISTAL DE DATOS (Tu Vida) ---
+            const crystalGeo = new THREE.BufferGeometry();
+            const vertices = [];
+            const indices = [];
+            const colors = [];
+
+            const topY = 6;
+            const botY = -6;
+            const equatorPoints = [];
+            const segments = 8;
+            
+            for(let i=0; i<segments; i++) {
+                const angle = (i / segments) * Math.PI * 2;
+                let score = dataValues[i];
+                let r = Math.max(1, score); 
+                let x = Math.cos(angle) * r;
+                let z = Math.sin(angle) * r;
+                equatorPoints.push({x, z, score});
+                
+                const color = new THREE.Color();
+                if(score < 5) color.setHSL(0.0 + (score/5)*0.15, 1.0, 0.5); 
+                else color.setHSL(0.5 + ((score-5)/5)*0.1, 1.0, 0.5); 
+                equatorPoints[i].color = color;
+            }
+
+            vertices.push(0, topY, 0); 
+            colors.push(1,1,1);
+            vertices.push(0, botY, 0);
+            colors.push(1,1,1);
+
+            equatorPoints.forEach(p => {
+                vertices.push(p.x, 0, p.z);
+                colors.push(p.color.r, p.color.g, p.color.b);
+            });
+
+            for(let i=0; i<segments; i++) {
+                const current = 2 + i;
+                const next = 2 + ((i+1) % segments);
+                indices.push(0, current, next);
+                indices.push(1, next, current);
+            }
+
+            crystalGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            crystalGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            crystalGeo.setIndex(indices);
+            crystalGeo.computeVertexNormals();
+
+            const crystalMat = new THREE.MeshPhongMaterial({
+                vertexColors: true,
+                flatShading: true,
+                transparent: true,
+                opacity: 0.85,
+                shininess: 90,
+                side: THREE.DoubleSide
+            });
+
+            crystalMesh = new THREE.Mesh(crystalGeo, crystalMat);
+            scene.add(crystalMesh);
+
+            const wireGeo = new THREE.WireframeGeometry(crystalGeo);
+            const wireMat = new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 2 });
+            const crystalWire = new THREE.LineSegments(wireGeo, wireMat);
+            crystalMesh.add(crystalWire);
+
+            labels = [];
+            
+            function createTextSprite(text, colorStr) {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = 256; 
+                canvas.height = 128;
+                
+                ctx.fillStyle = isDark ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.8)";
+                ctx.roundRect(0, 20, 250, 80, 20);
+                ctx.fill();
+                
+                ctx.font = "Bold 40px Poppins, sans-serif";
+                ctx.fillStyle = colorStr;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(text, 128, 64);
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+                const sprite = new THREE.Sprite(spriteMat);
+                sprite.scale.set(6, 3, 1);
+                return sprite;
+            }
+
+            categories.forEach((cat, i) => {
+                const p = equatorPoints[i];
+                const labelDist = Math.max(p.score, 11);
+                const angle = (i / 8) * Math.PI * 2;
+                const lx = Math.cos(angle) * labelDist;
+                const lz = Math.sin(angle) * labelDist;
+
+                const sprite = createTextSprite(cat.name, cat.color);
+                sprite.position.set(lx, 0, lz);
+                scene.add(sprite);
+                labels.push(sprite);
+            });
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+            renderer.domElement.addEventListener('click', onThreeClick, false);
+            animate();
+        }
+
+        function onThreeClick(event) {
+            controls.autoRotate = false;
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(crystalMesh);
+            
+            if (intersects.length > 0) {
+                const point = intersects[0].point;
+                let angle = Math.atan2(point.z, point.x); 
+                if (angle < 0) angle += Math.PI * 2;
+                
+                const slice = Math.PI * 2 / 8;
+                const index = Math.round(angle / slice) % 8;
+                const score = finalScoresArray[index];
+                openModal(index, score);
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            if(crystalMesh) {
+                const time = Date.now() * 0.001;
+                crystalMesh.position.y = Math.sin(time) * 0.5;
+            }
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            if(camera && renderer) {
+                const container = document.getElementById('three-container');
+                if(!container) return; 
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            }
+        });
+
+        function switchView(mode) {
+            const btn2D = document.getElementById('btn-2d');
+            const btn3D = document.getElementById('btn-3d');
+            const view2D = document.getElementById('view-2d');
+            const view3D = document.getElementById('view-3d');
+
+            if (mode === '2d') {
+                btn2D.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-sm', 'ring-1');
+                btn2D.classList.remove('text-slate-500');
+                btn3D.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-sm', 'ring-1');
+                btn3D.classList.add('text-slate-500');
+                view2D.classList.remove('opacity-0', 'pointer-events-none');
+                view3D.classList.add('opacity-0', 'pointer-events-none');
+            } else {
+                btn3D.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-sm', 'ring-1');
+                btn3D.classList.remove('text-slate-500');
+                btn2D.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-sm', 'ring-1');
+                btn2D.classList.add('text-slate-500');
+                view3D.classList.remove('opacity-0', 'pointer-events-none');
+                view2D.classList.add('opacity-0', 'pointer-events-none');
+                
+                setTimeout(() => {
+                    const container = document.getElementById('three-container');
+                    camera.aspect = container.clientWidth / container.clientHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(container.clientWidth, container.clientHeight);
+                    
+                    const isDark = document.documentElement.classList.contains('dark');
+                    scene.background = new THREE.Color(isDark ? 0x0f172a : 0xffffff);
+                }, 50);
+            }
+        }
+
+        function renderStats(finalScores) {
+            const list = document.getElementById('scores-list');
+            list.innerHTML = '';
+            
+            categories.forEach((cat, i) => {
+                const score = parseFloat(finalScores[i]);
+                const width = (score * 10) + '%';
+                
+                const item = document.createElement('div');
+                item.className = "group cursor-pointer p-4 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent hover:border-slate-100 dark:hover:border-slate-700 transition-all";
+                item.onclick = () => openModal(i, score);
+                
+                item.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">${cat.icon}</span>
+                            <span class="font-bold text-slate-700 dark:text-slate-200 text-sm">${cat.name}</span>
+                        </div>
+                        <span class="font-bold text-slate-800 dark:text-white bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-md text-sm">${score}</span>
+                    </div>
+                    <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2.5 overflow-hidden">
+                        <div class="h-full rounded-full transition-all duration-1000" style="width: ${width}; background-color: ${cat.color}"></div>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        function openModal(index, score) {
+            const cat = categories[index];
+            const modal = document.getElementById('detail-modal');
+            const backdrop = document.getElementById('modal-backdrop');
+            const content = document.getElementById('modal-content');
+            
+            document.getElementById('modal-header').style.backgroundColor = cat.color;
+            document.getElementById('modal-icon').innerText = cat.icon;
+            document.getElementById('modal-title').innerText = cat.name;
+            document.getElementById('modal-score').innerText = score + " / 10";
+            
+            const adviceData = i18n[currentLang].getAdvice(score, cat.name);
+
+            document.getElementById('modal-description').innerText = adviceData.desc;
+            document.getElementById('modal-advice-text').innerText = adviceData.advice;
+
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                backdrop.classList.remove('opacity-0');
+                content.classList.remove('opacity-0', 'scale-95');
+                content.classList.add('opacity-100', 'scale-100');
+            }, 10);
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('detail-modal');
+            const backdrop = document.getElementById('modal-backdrop');
+            const content = document.getElementById('modal-content');
+
+            backdrop.classList.add('opacity-0');
+            content.classList.remove('opacity-100', 'scale-100');
+            content.classList.add('opacity-0', 'scale-95');
+
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+    </script>
+</body>
+</html>
